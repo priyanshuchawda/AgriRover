@@ -33,7 +33,11 @@
 | Mode stays `monitor` while disarmed | movement or mission command included | send mode-only command; arming is still required for motion |
 | `EmergencyStop` persists | latched fault | release, then explicitly arm and send a fresh command |
 | Manual movement does not stop | hold gesture not released or heartbeat stale | release pointer/keys; check connection badge and command expiry |
-| `SIMULATION ONLY` badge missing | wrong page served | open the loopback dashboard from `scripts/serve_dashboard.py` |
+| `SIMULATION ONLY` badge missing | wrong page served; device transport detected | open the loopback dashboard from `scripts/serve_dashboard.py`; on a device, see `DEVICE · UNCOMMISSIONED` |
+| Device dashboard shows `DEVICE · UNCOMMISSIONED` | firmware intentionally has no commissioning setter | telemetry is valid, but actuator controls stay disabled |
+| `/api/session` returns `401` on a device | wrong setup key | read the AP password/setup key once from the board's Serial console |
+| CSV export says an authorized setup session is required | `/api/history.csv` returned 401 | create a session from the served dashboard; tokens stay `HttpOnly` |
+| `DEVICE · COMMISSIONED` never appears | no remote commissioning path exists by design | keep actuators OFF until hardware data is verified and firmware is updated |
 
 ## Runtime (simulated or future hardware)
 

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from playwright.sync_api import expect
 
 
@@ -105,3 +107,177 @@ def test_keyboard_focus_and_text_contrast(page) -> None:
         }"""
     )
     assert contrast >= 4.5, f"contrast ratio too low: {contrast:.2f}:1"
+
+
+BASE_STATE = {
+    "simulation": False,
+    "mode": "manual",
+    "arming": "armed",
+    "fault": "none",
+    "autoState": "idle",
+    "movement": "stopped",
+    "samples": 0,
+    "moisture": {"valid": True, "value": 22.5, "timestamp": 0},
+    "temperature": {"valid": True, "value": 24.0, "timestamp": 0},
+    "distance": {"valid": True, "value": 80.0, "timestamp": 0},
+    "battery": {"valid": True, "value": 7.8, "timestamp": 0},
+    "npk": {"valid": True, "n": 42, "p": 28, "k": 65, "timestamp": 0},
+    "pump": False,
+    "confirmed": {"motorsStopped": True, "pumpOff": True, "probeRetracted": True},
+    "history": [],
+    "clockMs": 1000,
+    "wallClockValid": True,
+    "wallClockEpochMs": 1730000000000,
+    "deviceTimeMs": 4500,
+    "pumpRuntimeMs": 0,
+    "missionElapsedMs": 0,
+    "actuatorError": "none",
+    "lastCommandRejected": "none",
+    "linkOk": True,
+}
+
+
+def device_state(
+    transport: str = "device_uncommissioned",
+    commissioned: bool = False,
+    history: list[dict] | None = None,
+) -> dict:
+    payload = json.loads(json.dumps(BASE_STATE))
+    payload["transport"] = transport
+    payload["commissioned"] = commissioned
+    if history is not None:
+        payload["history"] = history
+    return payload
+
+
+def mock_state(page, payload: dict) -> None:
+    page.route(
+        "**/api/state",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="application/json",
+            body=json.dumps(payload),
+        ),
+    )
+
+
+def sample_history(count: int) -> list[dict]:
+    return [
+        {
+            "timeMs": 1000 + index * 1000,
+            "state": "idle",
+            "moisture": 18 + (index % 10),
+            "samples": index + 1,
+            "pump": False,
+            "fault": "none",
+        }
+        for index in range(count)
+    ]
+
+
+def test_device_uncommissioned_badge_and_locked_controls(page) -> None:
+    mock_state(page, device_state())
+
+    expect(page.locator("#transport-badge")).to_have_text(
+        "DEVICE · UNCOMMISSIONED", timeout=10000
+    )
+    expect(page.locator("#actuator-lock")).to_be_visible()
+    expect(page.locator("#diag-commissioning")).to_have_text("Uncommissioned")
+    expect(page.locator("#diag-clock")).to_contain_text("valid")
+
+    for selector in ('[data-mode="manual"]', "#arm", "#disarm", "#start-mission",
+                     '[data-move="forward"]', '[data-move="left"]',
+                     '[data-move="right"]', '[data-move="reverse"]', "#speed"):
+        expect(page.locator(selector)).to_be_disabled()
+
+    # Safety paths must never be locked out.
+    expect(page.locator("#estop")).to_be_enabled()
+    expect(page.locator("#release")).to_be_enabled()
+    expect(page.locator('[data-move="stop"]')).to_be_enabled()
+
+    assert page.locator("#provision-submit").evaluate("(node) => !node.hidden")
+    assert page.locator("#time-submit").evaluate("(node) => !node.hidden")
+    page.locator("#provision-panel").evaluate("(node) => { node.open = true; }")
+    expect(page.locator("#provision-submit")).to_be_visible()
+    expect(page.locator("#time-submit")).to_be_visible()
+    wait_contains(page, "setup-status", "No setup action taken.")
+
+
+def test_device_session_key_submission(page) -> None:
+    mock_state(page, device_state())
+    key = "0123456789abcdef0123456789abcdef"
+
+    def fulfill_session(route) -> None:
+        assert route.request.post_data == f"key={key}"
+        route.fulfill(
+            status=200,
+            content_type="application/json",
+            body='{"expiresInMs":60000}',
+        )
+
+    page.route("**/api/session", fulfill_session)
+    page.locator("#provision-panel").evaluate("(node) => { node.open = true; }")
+    expect(page.locator("#session-group")).to_be_visible(timeout=10000)
+    expect(page.locator("#session-submit")).to_be_visible(timeout=10000)
+
+    page.locator("#session-key").fill(key)
+    page.locator("#session-submit").click()
+    wait_contains(page, "setup-status", "authorized")
+    expect(page.locator("#session-key")).to_have_value("")
+
+
+def test_device_commissioned_badge_enables_controls(page) -> None:
+    mock_state(page, device_state("device_commissioned", True))
+
+    expect(page.locator("#transport-badge")).to_have_text(
+        "DEVICE · COMMISSIONED", timeout=10000
+    )
+    expect(page.locator("#actuator-lock")).not_to_be_visible()
+    expect(page.locator("#diag-commissioning")).to_have_text("Commissioned")
+    expect(page.locator('[data-mode="manual"]')).to_be_enabled()
+    expect(page.locator("#arm")).to_be_enabled()
+    expect(page.locator('[data-move="forward"]')).to_be_enabled()
+
+
+def test_history_chart_and_csv_fallback(page) -> None:
+    expect(page.locator("#history-chart")).to_be_attached()
+    expect(page.locator("#export-csv")).to_be_attached()
+
+    mock_state(page, device_state(history=sample_history(3)))
+    expect(page.locator("#transport-badge")).to_contain_text("DEVICE", timeout=10000)
+    wait_contains(page, "history-summary", "3 samples shown")
+    points = page.locator("#chart-moisture").get_attribute("points")
+    assert points is not None and len(points.split()) == 3
+
+    # The simulation server has no CSV endpoint; report a fallback, never a token.
+    expect(page.locator("#export-csv")).to_be_disabled(timeout=10000)
+    wait_contains(page, "csv-status", "unavailable")
+
+
+def test_history_chart_bounds_to_fifty_points(page) -> None:
+    mock_state(page, device_state(history=sample_history(80)))
+
+    wait_contains(page, "history-summary", "50 samples shown")
+    points = page.locator("#chart-samples").get_attribute("points")
+    assert points is not None and len(points.split()) == 50
+    assert page.locator("#history tr").count() == 50
+
+
+def test_csv_export_enabled_when_endpoint_exists(page) -> None:
+    mock_state(page, device_state("device_commissioned", True, history=sample_history(2)))
+    page.route(
+        "**/api/history.csv",
+        lambda route: route.fulfill(
+            status=200,
+            content_type="text/csv",
+            body="timeMs,moisture,samples\n1000,22.5,1\n",
+        ),
+    )
+    page.reload()
+    expect(page.locator("#status.online")).to_be_visible(timeout=15000)
+
+    expect(page.locator("#export-csv")).to_be_enabled(timeout=10000)
+    wait_contains(page, "csv-status", "ready")
+    with page.expect_download() as download_info:
+        page.locator("#export-csv").click()
+    assert download_info.value.suggested_filename == "agrirover-history.csv"

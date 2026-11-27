@@ -13,22 +13,22 @@
       <span class="mark" aria-hidden="true">AR</span>
       <div>
         <h1>AgriRover</h1>
-        <p>Portable rover logic · native simulation</p>
+        <p>Portable rover logic · local dashboard</p>
       </div>
     </div>
     <div class="header-status">
-      <span class="badge sim">SIMULATION ONLY</span>
+      <span class="badge sim" id="transport-badge" aria-label="Transport: simulation only">SIMULATION ONLY</span>
       <span class="status" id="status" role="status" aria-live="polite">
-        <span class="dot" aria-hidden="true"></span> Connecting
+        <span class="dot" aria-hidden="true"></span><span id="status-text">Connecting</span>
       </span>
     </div>
   </header>
 
   <main>
     <section class="notice" role="note">
-      <strong>No rover is connected.</strong>
-      Controls drive the compiled portable core through a local bridge.
-      Physical GPIO, actuators and Wi-Fi credentials are not used.
+      <strong id="notice-title">No rover is connected.</strong>
+      <span id="notice-body"> Controls drive the compiled portable core through a local bridge.
+      Physical GPIO, actuators and Wi-Fi credentials are not used.</span>
     </section>
 
     <section class="summary" aria-label="Rover summary">
@@ -74,6 +74,9 @@
 
     <section class="panel" aria-labelledby="control-title">
       <h2 id="control-title">Control</h2>
+      <p class="hint warn actuator-lock" id="actuator-lock" hidden>
+        Actuator controls are locked: the device is uncommissioned. Safety controls stay available.
+      </p>
       <div class="control-grid">
         <div>
           <div class="tabs" role="group" aria-label="Operating mode">
@@ -110,7 +113,7 @@
       </div>
       <p class="hint" id="footnote">
         Movement stops on pointer release, pointer cancellation, tab hide,
-        heartbeat loss or command expiry. E-stop release leaves the rover
+        missed heartbeat, poll failure or command expiry. E-stop release leaves the rover
         disarmed until an explicit arm and a fresh command.
       </p>
     </section>
@@ -135,10 +138,51 @@
         </select>
         <button type="button" id="apply-scenario">Apply scenario</button>
       </div>
+      <p class="hint" id="scenario-note">Fault injection is available only on the simulation transport.</p>
+    </section>
+
+    <section class="panel" aria-labelledby="diagnostics-title">
+      <h2 id="diagnostics-title">Diagnostics</h2>
+      <dl class="kv diagnostics">
+        <div><dt>Fault</dt><dd id="diag-fault">not configured</dd></div>
+        <div><dt>Actuator error</dt><dd id="diag-actuator-error">not configured</dd></div>
+        <div><dt>Last command rejected</dt><dd id="diag-last-rejected">not configured</dd></div>
+        <div><dt>Link</dt><dd id="diag-link">not configured</dd></div>
+        <div><dt>Heartbeat</dt><dd id="diag-heartbeat">not configured</dd></div>
+        <div><dt>Pump runtime</dt><dd id="diag-pump-runtime">not configured</dd></div>
+        <div><dt>Mission elapsed</dt><dd id="diag-mission-elapsed">not configured</dd></div>
+        <div><dt>Wall clock</dt><dd id="diag-clock">not configured</dd></div>
+        <div><dt>Device time</dt><dd id="diag-device-time">not configured</dd></div>
+        <div><dt>Commissioning</dt><dd id="diag-commissioning">not configured</dd></div>
+      </dl>
     </section>
 
     <section class="panel" aria-labelledby="history-title">
-      <h2 id="history-title">Sampling history</h2>
+      <div class="section-head">
+        <h2 id="history-title">Sampling history</h2>
+        <div class="csv-control">
+          <button type="button" id="export-csv" disabled>Download CSV</button>
+          <span class="hint" id="csv-status" role="status" aria-live="polite">Checking CSV export…</span>
+        </div>
+      </div>
+
+      <figure class="chart-figure">
+        <svg id="history-chart" viewBox="0 0 300 90" preserveAspectRatio="none"
+             role="img" aria-labelledby="chart-title chart-desc">
+          <title id="chart-title">Moisture and sample history</title>
+          <desc id="chart-desc">No events yet</desc>
+          <line class="chart-axis" x1="0" y1="1" x2="300" y2="1"></line>
+          <line class="chart-axis" x1="0" y1="89" x2="300" y2="89"></line>
+          <polyline id="chart-moisture" class="series-moisture" points=""></polyline>
+          <polyline id="chart-samples" class="series-samples" points=""></polyline>
+        </svg>
+        <figcaption class="chart-caption" id="history-summary">No events yet</figcaption>
+        <p class="chart-legend">
+          <span class="legend-item"><span class="legend-swatch moisture" aria-hidden="true"></span>Moisture %</span>
+          <span class="legend-item"><span class="legend-swatch samples" aria-hidden="true"></span>Samples</span>
+        </p>
+      </figure>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -148,6 +192,55 @@
         </table>
       </div>
     </section>
+
+    <details class="panel setup" id="provision-panel">
+      <summary>Provisioning &amp; calibration</summary>
+      <p class="hint">
+        Setup actions are apply-only. Passwords and session keys are never displayed,
+        logged or stored by this dashboard. Calibration fields are display-only until
+        a device endpoint is available.
+      </p>
+      <div class="setup-grid">
+        <fieldset class="setup-group" id="session-group" hidden>
+          <legend>Device session</legend>
+          <label for="session-key">Setup key from Serial
+            <input type="password" id="session-key" maxlength="32" autocomplete="off" placeholder="not configured">
+          </label>
+          <button type="button" id="session-submit" hidden>Authorize setup session</button>
+        </fieldset>
+
+        <fieldset class="setup-group">
+          <legend>Wi-Fi provisioning</legend>
+          <label for="provision-ssid">Wi-Fi SSID
+            <input type="text" id="provision-ssid" maxlength="32" autocomplete="off" placeholder="not configured">
+          </label>
+          <label for="provision-password">Wi-Fi password
+            <input type="password" id="provision-password" maxlength="64" autocomplete="new-password" placeholder="not configured">
+          </label>
+          <button type="button" id="provision-submit" hidden>Apply Wi-Fi settings</button>
+        </fieldset>
+
+        <fieldset class="setup-group">
+          <legend>Wall clock</legend>
+          <label for="time-epoch">Epoch seconds
+            <input type="text" id="time-epoch" inputmode="numeric" autocomplete="off" placeholder="not configured">
+          </label>
+          <button type="button" id="time-submit" hidden>Set wall clock</button>
+        </fieldset>
+
+        <fieldset class="setup-group">
+          <legend>Calibration (display-only)</legend>
+          <label for="cal-moisture">Moisture offset
+            <input type="text" id="cal-moisture" readonly placeholder="not configured">
+          </label>
+          <label for="cal-temperature">Temperature offset
+            <input type="text" id="cal-temperature" readonly placeholder="not configured">
+          </label>
+          <p class="hint">Calibration endpoint not available. Values are not written to the device.</p>
+        </fieldset>
+      </div>
+      <p class="hint" id="setup-status" role="status" aria-live="polite">No setup action taken.</p>
+    </details>
   </main>
 
   <script src="app.js"></script>
