@@ -1,0 +1,7 @@
+{
+  "name": "agrirover_api",
+  "version": "0.1.0",
+  "description": "Bounded request/telemetry API helpers for AgriRover",
+  "frameworks": "*",
+  "platforms": "*"
+}
