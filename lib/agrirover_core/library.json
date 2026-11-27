@@ -1,0 +1,7 @@
+{
+  "name": "agrirover_core",
+  "version": "0.1.0",
+  "description": "Portable AgriRover state machine, safety supervisor and configuration validation.",
+  "frameworks": "*",
+  "platforms": "*"
+}
