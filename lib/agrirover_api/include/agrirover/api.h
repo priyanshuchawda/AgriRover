@@ -64,6 +64,7 @@ class ApiGateway {
                       uint32_t rateWindowMs = 10000u);
 
   bool issueSession(uint32_t clientId, uint32_t nowMs, char token[33]);
+  bool sessionValid(const char* token, uint32_t clientId, uint32_t nowMs) const;
   ApiResponse handle(const ApiRequest& request);
 
  private:

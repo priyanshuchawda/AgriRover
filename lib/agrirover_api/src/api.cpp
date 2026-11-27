@@ -393,6 +393,11 @@ bool ApiGateway::issueSession(uint32_t clientId, uint32_t nowMs, char token[33])
   return true;
 }
 
+bool ApiGateway::sessionValid(const char* token, uint32_t clientId,
+                              uint32_t nowMs) const {
+  return findSession(token, clientId, nowMs) >= 0;
+}
+
 int ApiGateway::findSession(const char* token, uint32_t clientId,
                             uint32_t nowMs) const {
   if (token == nullptr || token[0] == '\0') {

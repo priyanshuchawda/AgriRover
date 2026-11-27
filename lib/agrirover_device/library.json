@@ -1,0 +1,11 @@
+{
+  "name": "agrirover_device",
+  "version": "1.0.0",
+  "description": "Portable device-side policy for authentication, provisioning and telemetry transport state",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  }
+}
