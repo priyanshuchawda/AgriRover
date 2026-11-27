@@ -1,0 +1,7 @@
+{
+  "name": "agrirover_drivers",
+  "version": "0.1.0",
+  "description": "Portable, configurable logic adapters for AgriRover driver hardware. No GPIO access or hardware constants.",
+  "frameworks": "*",
+  "platforms": "*"
+}

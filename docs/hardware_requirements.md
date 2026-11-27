@@ -54,4 +54,11 @@ tests, the dashboard and examples are simulated only.
 
 Until every relevant row is resolved, `src/main.cpp` uses null adapters and
 `Config{}` remains invalid. `Rover::begin()` therefore returns `false` and all
-outputs stay OFF. This is intentional.
+outputs stay OFF. This is intentional. Networking, telemetry, logging and
+staged calibration remain available; none of them can commission actuators or
+convert a portable driver-logic unit into a physical output.
+
+The libraries under `lib/agrirover_drivers/` and `lib/agrirover_protocol/`
+contain hardware-independent mapping, validation and framing helpers. They have
+no pin numbers, slave IDs, register addresses, calibration constants or board
+headers, and are not wired into firmware outputs.
