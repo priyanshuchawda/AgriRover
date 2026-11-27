@@ -1,73 +1,27 @@
-#include <unity.h>
+#include "fixture.h"
 
-#include "agrirover/config.h"
-#include "agrirover/mock_hardware.h"
-#include "agrirover/rover.h"
-#include "agrirover/safety.h"
-
-using namespace agrirover;
+using namespace testkit;
 
 namespace {
 
-// Fixture values only. None of these are hardware specifications.
-Config validConfig() {
-  Config config;
-  config.moistureTargetPct = 35.0f;
-  config.moistureHysteresisPct = 5.0f;
-  config.irrigationNominalMs = 2000u;
-  config.irrigationMaxMs = 5000u;
-  config.irrigationCooldownMs = 10000u;
-  config.obstacleStopCm = 25.0f;
-  config.distancePlausibleMaxCm = 400.0f;
-  config.lowBatteryV = 6.6f;
-  config.sensorTimeoutMs = 1000u;
-  config.watchdogTimeoutMs = 1000u;
-  config.linkTimeoutMs = 1000u;
-  config.maxMotorPwm = 128u;
-  return config;
+int I(FaultCode fault) { return static_cast<int>(fault); }
+int I(Arming arming) { return static_cast<int>(arming); }
+int I(CommandResult result) { return static_cast<int>(result); }
+int I(Movement movement) { return static_cast<int>(movement); }
+
+Command move(uint32_t id, Movement movementValue, uint8_t pwm = 80) {
+  Command cmd = command(id);
+  cmd.movement = movementValue;
+  cmd.pwm = pwm;
+  return cmd;
 }
 
-SensorSnapshot healthy() {
-  SensorSnapshot sensors;
-  sensors.moistureValid = true;
-  sensors.moisturePct = 20.0f;
-  sensors.temperatureValid = true;
-  sensors.temperatureC = 27.4f;
-  sensors.npkValid = true;
-  sensors.nitrogen = 42;
-  sensors.phosphorus = 28;
-  sensors.potassium = 65;
-  sensors.distanceValid = true;
-  sensors.distanceCm = 86.0f;
-  sensors.batteryValid = true;
-  sensors.batteryV = 7.8f;
-  return sensors;
+void tick(Fixture& f, uint32_t now) {
+  f.rover.kick(now);
+  f.rover.update(now);
 }
-
-struct Fixture {
-  Config config = validConfig();
-  MockSensors sensors;
-  MockMotorDriver motors;
-  MockPump pump;
-  MockProbeServo probe;
-  MockBuzzer buzzer;
-  MockWatchdog watchdog;
-  Rover rover;
-
-  Fixture()
-      : rover(config, sensors, motors, pump, probe, buzzer, watchdog) {
-    TEST_ASSERT_TRUE(rover.begin(0));
-    sensors.next = healthy();
-  }
-};
-
-int asInt(FaultCode fault) { return static_cast<int>(fault); }
-int asInt(Movement movement) { return static_cast<int>(movement); }
 
 }  // namespace
-
-void setUp(void) {}
-void tearDown(void) {}
 
 void test_config_validation_rejects_uncalibrated_values(void) {
   Config config;
@@ -86,6 +40,10 @@ void test_config_validation_rejects_uncalibrated_values(void) {
   config = validConfig();
   config.obstacleStopCm = config.distancePlausibleMaxCm;
   TEST_ASSERT_FALSE(config.validate());
+
+  config = validConfig();
+  config.linkTimeoutMs = 0;
+  TEST_ASSERT_FALSE(config.validate());
 }
 
 void test_safe_startup_defaults_to_off(void) {
@@ -96,204 +54,187 @@ void test_safe_startup_defaults_to_off(void) {
   MockProbeServo probe;
   MockBuzzer buzzer;
   MockWatchdog watchdog;
-  Rover rover(config, sensors, motors, pump, probe, buzzer, watchdog);
+  MockCommissioning commissioning;
+  Rover rover(config, sensors, motors, pump, probe, buzzer, watchdog,
+              commissioning);
 
   TEST_ASSERT_FALSE(rover.begin(0));
-  rover.setDesiredMovement(Movement::Forward);
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Rejected),
+                        I(rover.submitCommand(move(1, Movement::Forward), 10)));
+  rover.kick(10);
   rover.update(10);
 
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::ConfigInvalid),
-                        asInt(rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(motors.movement));
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::ConfigInvalid), I(rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(motors.movement));
   TEST_ASSERT_FALSE(pump.state);
-  TEST_ASSERT_FALSE(rover.telemetry().actuators.probeDeploy);
+  TEST_ASSERT_FALSE(rover.telemetry().commanded.probeDeploy);
+  TEST_ASSERT_TRUE(rover.telemetry().confirmed.allSafe());
 }
 
 void test_emergency_stop_latches_until_released(void) {
   Fixture f;
-  f.rover.setMode(Mode::Manual);
-  f.rover.setLinkConnected(true);
-  f.rover.setDesiredMovement(Movement::Forward);
-  f.rover.setMotorPwm(200);
-  f.rover.kick(0);
-  f.rover.update(10);
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Forward), asInt(f.motors.movement));
+  f.arm();
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(move(2, Movement::Forward), 10)));
+  tick(f, 10);
+  TEST_ASSERT_EQUAL_INT(I(Movement::Forward), I(f.motors.movement));
 
-  f.rover.requestEmergencyStop();
-  f.rover.update(20);
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::EmergencyStop),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(f.motors.movement));
+  f.rover.requestEmergencyStop(10);
+  f.rover.update(10);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::EmergencyStop), I(f.rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
   TEST_ASSERT_FALSE(f.pump.state);
 
-  f.rover.clearFault();
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::EmergencyStop),
-                        asInt(f.rover.telemetry().fault));
+  f.rover.recover(10);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::EmergencyStop), I(f.rover.telemetry().fault));
 
-  f.rover.releaseEmergencyStop();
-  f.rover.kick(20);
-  f.rover.update(30);
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Forward), asInt(f.motors.movement));
+  f.rover.releaseEmergencyStop(20);
+  tick(f, 30);
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
+  TEST_ASSERT_EQUAL_INT(I(Arming::Disarmed), I(f.rover.telemetry().arming));
 }
 
 void test_invalid_readings_inhibit_irrigation(void) {
   Fixture f;
-  f.rover.setMode(Mode::Autonomous);
+  f.arm();
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(command(2, Mode::Autonomous), 10)));
+  Command start = command(3, Mode::Autonomous);
+  start.startMission = true;
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(start, 10)));
 
-  f.sensors.next.moistureValid = false;
-  f.rover.kick(0);
-  f.rover.update(10);
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::InvalidSensorData),
-                        asInt(f.rover.telemetry().fault));
+  f.sensors.next.moisture.valid = false;
+  tick(f, 10);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::InvalidSensorData),
+                        I(f.rover.telemetry().fault));
   TEST_ASSERT_FALSE(f.pump.state);
 
-  f.sensors.next = healthy();
-  f.sensors.next.npkValid = false;
-  f.rover.clearFault();
-  f.rover.kick(20);
-  f.rover.update(30);
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::InvalidSensorData),
-                        asInt(f.rover.telemetry().fault));
+  f.rover.recover(20);
+  f.sensors.next = healthy(20);
+  f.sensors.next.npk.valid = false;
+  tick(f, 20);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::InvalidSensorData),
+                        I(f.rover.telemetry().fault));
   TEST_ASSERT_FALSE(f.pump.state);
 }
 
 void test_probe_interlock_blocks_movement(void) {
   Fixture f;
+  f.arm();
   f.probe.deployed = true;
   f.probe.known = true;
-  f.rover.setMode(Mode::Manual);
-  f.rover.setLinkConnected(true);
-  f.rover.setDesiredMovement(Movement::Forward);
-  f.rover.kick(0);
-  f.rover.update(10);
 
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::ProbeDeployed),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(f.motors.movement));
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Blocked),
+                        I(f.rover.submitCommand(move(2, Movement::Forward), 10)));
+  tick(f, 10);
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
+
+  // A deployed probe detected after motion started also forces a stop.
+  f.probe.deployed = false;
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(move(3, Movement::Forward), 20)));
+  tick(f, 20);
+  TEST_ASSERT_EQUAL_INT(I(Movement::Forward), I(f.motors.movement));
+
+  f.probe.deployed = true;
+  tick(f, 30);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::ProbeDeployed), I(f.rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
 }
 
 void test_low_battery_disables_actuators(void) {
   Fixture f;
-  f.rover.setMode(Mode::Manual);
-  f.rover.setLinkConnected(true);
-  f.rover.setDesiredMovement(Movement::Forward);
-  f.sensors.next.batteryV = 5.0f;
-  f.rover.kick(0);
-  f.rover.update(10);
+  f.arm();
+  f.sensors.next = healthy(10);
+  f.sensors.next.battery.value = 5.0f;
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(move(2, Movement::Forward), 10)));
+  tick(f, 10);
 
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::LowBattery),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(f.motors.movement));
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::LowBattery), I(f.rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
   TEST_ASSERT_FALSE(f.pump.state);
 }
 
 void test_pump_overrun_forces_shutdown(void) {
-  Fixture f;
-  f.rover.setMode(Mode::Autonomous);
-  f.sensors.next.moisturePct = 20.0f;
-  f.rover.kick(0);
-  f.rover.update(1);
-  TEST_ASSERT_TRUE(f.pump.state);
+  Config config = validConfig();
+  SafetySupervisor supervisor(config);
+  SafetyInputs inputs = baseSafetyInputs(config);
+  inputs.requested.pump = true;
+  inputs.nowMs = 300;
+  inputs.pumpRuntime.active = true;
+  inputs.pumpRuntime.start = 0;
 
-  f.rover.kick(1000);
-  f.rover.update(1000);
-  TEST_ASSERT_TRUE(f.pump.state);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::PumpOverrun), I(supervisor.evaluate(inputs)));
 
-  f.rover.kick(6000);
-  f.rover.update(6000);
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::PumpOverrun),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_FALSE(f.pump.state);
+  inputs.pumpRuntime.start = 101;
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::None), I(supervisor.evaluate(inputs)));
 }
 
 void test_ultrasonic_timeout_stops_rover(void) {
   Fixture f;
-  f.rover.setMode(Mode::Manual);
-  f.rover.setLinkConnected(true);
-  f.rover.setDesiredMovement(Movement::Forward);
-  f.sensors.next.distanceValid = false;
-  f.rover.kick(1500);
-  f.rover.update(1500);
+  f.arm();
+  f.sensors.next = healthy(10);
+  f.sensors.next.distance.valid = false;
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(move(2, Movement::Forward), 10)));
+  tick(f, 10);
 
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::UltrasonicTimeout),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(f.motors.movement));
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::UltrasonicTimeout),
+                        I(f.rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
 }
 
 void test_watchdog_timeout_is_detected(void) {
   Fixture f;
-  f.rover.update(1500);  // deliberately no kick after begin(0)
-
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::WatchdogTimeout),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(f.motors.movement));
+  f.rover.update(1500);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::WatchdogTimeout), I(f.rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
 }
 
 void test_wifi_loss_in_manual_stops_rover(void) {
   Fixture f;
-  f.rover.setMode(Mode::Manual);
-  f.rover.setLinkConnected(false);
-  f.rover.setDesiredMovement(Movement::Forward);
-  f.rover.kick(0);
+  f.arm();
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(move(2, Movement::Forward), 10)));
+  f.rover.setLinkConnected(false, 10);
   f.rover.update(10);
 
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::WifiLostDuringManual),
-                        asInt(f.rover.telemetry().fault));
-  TEST_ASSERT_EQUAL_INT(asInt(Movement::Stopped), asInt(f.motors.movement));
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::WifiLostDuringManual),
+                        I(f.rover.telemetry().fault));
+  TEST_ASSERT_EQUAL_INT(I(Movement::Stopped), I(f.motors.movement));
 }
 
 void test_probe_retract_failure_is_detected(void) {
   Fixture f;
+  f.arm();
+
   f.probe.deployed = true;
   f.probe.known = false;
-  f.rover.setProbeDeployed(false);
-  f.rover.kick(0);
-  f.rover.update(0);
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::None),
-                        asInt(f.rover.telemetry().fault));
+  f.probe.jammed = true;
+  f.sensors.next = healthy(20);
+  tick(f, 20);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::None), I(f.rover.telemetry().fault));
 
-  f.rover.kick(1500);
-  f.rover.update(1500);
-  TEST_ASSERT_EQUAL_INT(asInt(FaultCode::ProbeRetractFailure),
-                        asInt(f.rover.telemetry().fault));
+  f.sensors.next = healthy(1200);
+  tick(f, 1200);
+  TEST_ASSERT_EQUAL_INT(I(FaultCode::ProbeRetractFailure),
+                        I(f.rover.telemetry().fault));
 }
 
-void test_irrigation_hysteresis_and_cooldown(void) {
+void test_mode_selection_is_safe_while_disarmed(void) {
   Fixture f;
-  f.rover.setMode(Mode::Autonomous);
-  f.sensors.next.moisturePct = 20.0f;
-  f.rover.kick(0);
-  f.rover.update(1);
-  TEST_ASSERT_TRUE(f.pump.state);
+  Command manual = command(2, Mode::Manual);
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Accepted),
+                        I(f.rover.submitCommand(manual, 10)));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Mode::Manual),
+                        static_cast<int>(f.rover.telemetry().mode));
+  TEST_ASSERT_EQUAL_INT(static_cast<int>(Arming::Disarmed),
+                        static_cast<int>(f.rover.telemetry().arming));
+  TEST_ASSERT_TRUE(f.motors.isStopped());
 
-  f.sensors.next.moisturePct = 40.0f;
-  f.rover.kick(100);
-  f.rover.update(100);
-  TEST_ASSERT_FALSE(f.pump.state);
-
-  f.sensors.next.moisturePct = 20.0f;
-  f.rover.kick(200);
-  f.rover.update(200);
-  TEST_ASSERT_FALSE(f.pump.state);  // cooldown
-
-  f.rover.kick(10300);
-  f.rover.update(10300);
-  TEST_ASSERT_TRUE(f.pump.state);
-}
-
-int main(void) {
-  UNITY_BEGIN();
-  RUN_TEST(test_config_validation_rejects_uncalibrated_values);
-  RUN_TEST(test_safe_startup_defaults_to_off);
-  RUN_TEST(test_emergency_stop_latches_until_released);
-  RUN_TEST(test_invalid_readings_inhibit_irrigation);
-  RUN_TEST(test_probe_interlock_blocks_movement);
-  RUN_TEST(test_low_battery_disables_actuators);
-  RUN_TEST(test_pump_overrun_forces_shutdown);
-  RUN_TEST(test_ultrasonic_timeout_stops_rover);
-  RUN_TEST(test_watchdog_timeout_is_detected);
-  RUN_TEST(test_wifi_loss_in_manual_stops_rover);
-  RUN_TEST(test_probe_retract_failure_is_detected);
-  RUN_TEST(test_irrigation_hysteresis_and_cooldown);
-  return UNITY_END();
+  TEST_ASSERT_EQUAL_INT(I(CommandResult::Blocked),
+                        I(f.rover.submitCommand(move(3, Movement::Forward), 10)));
+  TEST_ASSERT_TRUE(f.motors.isStopped());
 }

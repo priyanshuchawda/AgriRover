@@ -1,45 +1,41 @@
 #include "agrirover/config.h"
 
+#include "agrirover/time.h"
+
 namespace agrirover {
-namespace {
-
-bool positive(float value) {
-  // value != value detects NaN without pulling <cmath> into the firmware.
-  return value > 0.0f && value == value;
-}
-
-bool nonNegative(float value) {
-  return value >= 0.0f && value == value;
-}
-
-}  // namespace
 
 bool Config::validate() const {
-  if (!positive(moistureTargetPct) || moistureTargetPct > 100.0f) {
+  if (!inRange(moistureTargetPct, 1.0f, 100.0f)) {
     return false;
   }
-  if (!nonNegative(moistureHysteresisPct) ||
+  if (!inRange(moistureHysteresisPct, 0.0f, 99.0f) ||
       moistureHysteresisPct >= moistureTargetPct) {
     return false;
   }
   if (irrigationNominalMs == 0 || irrigationMaxMs == 0 ||
-      irrigationCooldownMs == 0) {
+      irrigationCooldownMs == 0 || irrigationBudgetMs == 0) {
     return false;
   }
   if (irrigationNominalMs > irrigationMaxMs) {
     return false;
   }
-  if (!positive(obstacleStopCm) || !positive(distancePlausibleMaxCm) ||
+  if (!inRange(obstacleStopCm, 1.0f, 10000.0f) ||
+      !inRange(distancePlausibleMaxCm, 1.0f, 100000.0f) ||
       obstacleStopCm >= distancePlausibleMaxCm) {
     return false;
   }
-  if (!positive(lowBatteryV)) {
+  if (!inRange(lowBatteryV, 0.1f, 1000.0f) ||
+      !inRange(batteryMaxV, lowBatteryV + 0.1f, 1000.0f)) {
     return false;
   }
   if (sensorTimeoutMs == 0 || watchdogTimeoutMs == 0 || linkTimeoutMs == 0) {
     return false;
   }
   if (maxMotorPwm == 0 || maxMotorPwm > 255) {
+    return false;
+  }
+  if (missionMaxMs == 0 || missionMaxSamples == 0 || navigationStepMs == 0 ||
+      settlingMs == 0 || sampleWaitMs == 0 || soakMs == 0) {
     return false;
   }
   return true;

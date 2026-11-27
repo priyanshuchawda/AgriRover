@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agrirover/autonomous.h"
 #include "agrirover/config.h"
 #include "agrirover/interfaces.h"
 #include "agrirover/safety.h"
@@ -7,35 +8,39 @@
 
 namespace agrirover {
 
-// Non-blocking finite state machine. All time arrives via update(nowMs)/kick(nowMs)
-// so native tests and the simulator are deterministic.
+// Non-blocking FSM with explicit arming, command expiration, fault latching
+// and actuator confirmation. All time arrives from the caller.
 class Rover {
  public:
   Rover(const Config& config, ISensors& sensors, IMotorDriver& motors,
-        IPump& pump, IProbeServo& probe, IBuzzer& buzzer, IWatchdog& watchdog);
+        IPump& pump, IProbeServo& probe, IBuzzer& buzzer, IWatchdog& watchdog,
+        ICommissioning& commissioning);
 
   bool begin(uint32_t nowMs);
   void update(uint32_t nowMs);
 
-  void setMode(Mode mode);
-  void setDesiredMovement(Movement movement);
-  void setMotorPwm(uint8_t pwm);
-  void setProbeDeployed(bool deployed);
-  void setLinkConnected(bool connected);
+  CommandResult submitCommand(const Command& command, uint32_t nowMs);
+  void setHeartbeat(uint32_t nowMs);
+  void setLinkConnected(bool connected, uint32_t nowMs);
 
-  void requestEmergencyStop();
-  void releaseEmergencyStop();
-  void clearFault();
+  void requestEmergencyStop(uint32_t nowMs);
+  void releaseEmergencyStop(uint32_t nowMs);
+  void recover(uint32_t nowMs);
+  void arm(uint32_t nowMs);
+  void disarm(uint32_t nowMs);
   void kick(uint32_t nowMs);
 
   const Telemetry& telemetry() const { return telemetry_; }
   const Config& config() const { return config_; }
 
  private:
-  void computeIrrigation(uint32_t nowMs, const SensorSnapshot& sensors,
-                         bool& pumpWanted) const;
-  void applyOutputs(FaultCode fault, Movement desired, bool pumpWanted,
-                    bool probeWanted, uint32_t nowMs);
+  bool writeOutputs(const ActuatorCommand& desired, FaultCode fault,
+                    uint32_t nowMs);
+  void applyOutputs(uint32_t nowMs);
+  void enterFault(FaultCode fault, uint32_t nowMs);
+  void clearPendingCommands();
+  bool preflightOk(uint32_t nowMs) const;
+  void updateCommandExpiry(uint32_t nowMs);
 
   Config config_;
   ISensors& sensors_;
@@ -44,23 +49,23 @@ class Rover {
   IProbeServo& probe_;
   IBuzzer& buzzer_;
   IWatchdog& watchdog_;
+  ICommissioning& commissioning_;
   SafetySupervisor safety_;
+  AutonomousController autonomous_;
 
   Telemetry telemetry_;
-  Mode requestedMode_ = Mode::Monitor;
-  Movement desiredMovement_ = Movement::Stopped;
-  uint8_t requestedPwm_ = 0;
-  bool probeDeployRequested_ = false;
+  Arming arming_ = Arming::Disarmed;
+  FaultCode latchedFault_ = FaultCode::None;
+  bool commissioned_ = false;
   bool linkConnected_ = false;
-  bool estopLatched_ = false;
-  bool retractPending_ = false;
-
+  ActuatorCommand requested_;
+  Timer commandAge_;
+  Timer heartbeatAge_;
+  Timer watchdogAge_;
+  Timer pumpRuntime_;
+  Timer retractRequest_;
+  uint32_t lastCommandId_ = 0;
   uint32_t lastUpdateMs_ = 0;
-  uint32_t lastWatchdogKickMs_ = 0;
-  uint32_t lastValidDistanceMs_ = 0;
-  uint32_t pumpStartMs_ = kNoTimer;
-  uint32_t lastIrrigationEndMs_ = kNoTimer;
-  uint32_t probeRetractRequestedMs_ = kNoTimer;
 };
 
 }  // namespace agrirover

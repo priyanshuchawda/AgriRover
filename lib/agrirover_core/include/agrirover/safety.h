@@ -9,21 +9,24 @@ namespace agrirover {
 struct SafetyInputs {
   uint32_t nowMs = 0;
   Mode mode = Mode::Monitor;
-  Movement desired = Movement::Stopped;
+  Arming arming = Arming::Disarmed;
+  bool commissioned = false;
+  bool faultLatched = false;
+  FaultCode latchedFault = FaultCode::None;
   bool linkConnected = false;
+  bool heartbeatCurrent = true;
+  Timer commandAge;
+  Timer watchdog;
   SensorSnapshot sensors;
-  bool probeDeployed = false;
+  ActuatorCommand requested;
   bool probePositionKnown = true;
-  bool pumpCommanded = false;
-  uint32_t pumpStartMs = kNoTimer;
-  uint32_t lastValidDistanceMs = 0;
-  uint32_t lastWatchdogKickMs = 0;
-  uint32_t probeRetractRequestedMs = kNoTimer;
-  bool estopLatched = false;
+  bool probeDeployed = false;
+  Timer retractRequest;
+  Timer pumpRuntime;
+  bool missionTimedOut = false;
 };
 
-// Pure policy evaluation: no side effects, no hardware access, no time sourced
-// from the system clock. Returns the single highest-priority active fault.
+// Pure policy evaluation: no side effects, no hardware access, no system time.
 class SafetySupervisor {
  public:
   explicit SafetySupervisor(const Config& config) : config_(config) {}
@@ -31,6 +34,7 @@ class SafetySupervisor {
   FaultCode evaluate(const SafetyInputs& inputs) const;
 
  private:
+  bool channelFresh(const SensorChannel& channel, uint32_t now) const;
   const Config& config_;
 };
 
