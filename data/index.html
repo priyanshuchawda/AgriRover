@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>AgriRover — Control Dashboard</title>
+  <title>AgriRover — Simulation Console</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,85 +13,140 @@
       <span class="mark" aria-hidden="true">AR</span>
       <div>
         <h1>AgriRover</h1>
-        <p>Precision agriculture control system</p>
+        <p>Portable rover logic · native simulation</p>
       </div>
     </div>
-    <span class="status" id="status" role="status" aria-live="polite">
-      <span class="dot" aria-hidden="true"></span> Checking connection
-    </span>
+    <div class="header-status">
+      <span class="badge sim">SIMULATION ONLY</span>
+      <span class="status" id="status" role="status" aria-live="polite">
+        <span class="dot" aria-hidden="true"></span> Connecting
+      </span>
+    </div>
   </header>
 
   <main>
     <section class="notice" role="note">
-      <strong>Design preview only.</strong>
-      This page is served from repository assets and is not connected to a
-      rover. All readings are simulated and every control is disabled until
-      the device API and authentication are implemented.
+      <strong>No rover is connected.</strong>
+      Controls drive the compiled portable core through a local bridge.
+      Physical GPIO, actuators and Wi-Fi credentials are not used.
     </section>
 
-    <section class="metrics" aria-label="Simulated telemetry">
+    <section class="summary" aria-label="Rover summary">
+      <article class="card wide">
+        <h2>State</h2>
+        <dl class="kv">
+          <div><dt>Mode</dt><dd id="mode">—</dd></div>
+          <div><dt>Arming</dt><dd id="arming">—</dd></div>
+          <div><dt>Autonomous</dt><dd id="auto-state">—</dd></div>
+          <div><dt>Fault</dt><dd id="fault">—</dd></div>
+          <div><dt>Movement</dt><dd id="movement">—</dd></div>
+          <div><dt>Samples</dt><dd id="samples">—</dd></div>
+        </dl>
+      </article>
+
+      <article class="card">
+        <h2>Power &amp; safety</h2>
+        <p class="value" id="battery">—<span>V</span></p>
+        <p class="hint" id="battery-valid">Battery validity: —</p>
+        <p class="hint" id="obstacle">Obstacle: —</p>
+        <p class="hint" id="confirmed">Confirmed safe: —</p>
+      </article>
+
       <article class="card">
         <h2>Soil moisture</h2>
-        <p class="value">24<span>%</span></p>
-        <p class="hint warn">Below target · simulated</p>
-      </article>
-      <article class="card">
-        <h2>Soil temperature</h2>
-        <p class="value">27.4<span>°C</span></p>
-        <p class="hint">Sample reading · simulated</p>
-      </article>
-      <article class="card">
-        <h2>Battery</h2>
-        <p class="value">7.8<span>V</span></p>
-        <p class="hint">Illustrative only · unverified</p>
-      </article>
-      <article class="card">
-        <h2>Obstacle distance</h2>
-        <p class="value">86<span>cm</span></p>
-        <p class="hint ok">Path clear · simulated</p>
+        <p class="value" id="moisture">—<span>%</span></p>
+        <p class="hint" id="moisture-valid">Sensor validity: —</p>
+        <p class="hint" id="pump">Pump: —</p>
       </article>
     </section>
 
-    <section class="panel" aria-labelledby="nutrients-title">
-      <h2 id="nutrients-title">Soil nutrients</h2>
-      <div class="nutrients">
-        <div><span class="n-label">N</span><strong>42</strong><small>mg/kg · simulated</small></div>
-        <div><span class="n-label">P</span><strong>28</strong><small>mg/kg · simulated</small></div>
-        <div><span class="n-label">K</span><strong>65</strong><small>mg/kg · simulated</small></div>
-      </div>
+    <section class="panel" aria-labelledby="sensors-title">
+      <h2 id="sensors-title">Sensor channels</h2>
+      <ul class="sensors" id="sensors">
+        <li>Moisture: —</li>
+        <li>Temperature: —</li>
+        <li>Distance: —</li>
+        <li>Battery: —</li>
+        <li>NPK: —</li>
+      </ul>
+      <p class="hint">NPK values are informational only; no fertilizer recommendation is generated.</p>
     </section>
 
     <section class="panel" aria-labelledby="control-title">
       <h2 id="control-title">Control</h2>
-      <div class="tabs" role="tablist" aria-label="Operating mode">
-        <button type="button" role="tab" aria-selected="false" disabled>Manual</button>
-        <button type="button" role="tab" aria-selected="false" disabled>Autonomous</button>
-        <button type="button" role="tab" aria-selected="true" disabled>Monitor</button>
-      </div>
-
       <div class="control-grid">
-        <div class="drive-pad" aria-label="Movement controls">
-          <button type="button" disabled aria-label="Forward">↑</button>
-          <div>
-            <button type="button" disabled aria-label="Left">←</button>
-            <button type="button" disabled aria-label="Stop">■</button>
-            <button type="button" disabled aria-label="Right">→</button>
+        <div>
+          <div class="tabs" role="group" aria-label="Operating mode">
+            <button type="button" data-mode="monitor" aria-pressed="true">Monitor</button>
+            <button type="button" data-mode="manual" aria-pressed="false">Manual</button>
+            <button type="button" data-mode="autonomous" aria-pressed="false">Autonomous</button>
           </div>
-          <button type="button" disabled aria-label="Reverse">↓</button>
+          <div class="arming-row">
+            <button type="button" id="arm">Arm</button>
+            <button type="button" id="disarm">Disarm</button>
+            <button type="button" id="start-mission">Start mission</button>
+          </div>
+          <label class="slider" for="speed">
+            Manual speed <output id="speed-value">64</output>
+            <input id="speed" type="range" min="0" max="128" value="64">
+          </label>
         </div>
-        <div class="actions">
-          <p>Simulated movement: <strong>Stopped</strong></p>
-          <p>Water pump: <strong>OFF</strong></p>
-          <p>Probe: <strong>Stowed</strong></p>
-          <p class="hint">No command path is active in this milestone.</p>
+
+        <div class="drive-pad" aria-label="Hold-to-drive controls">
+          <button type="button" data-move="forward" disabled aria-label="Drive forward">↑</button>
+          <div>
+            <button type="button" data-move="left" disabled aria-label="Drive left">←</button>
+            <button type="button" data-move="stop" aria-label="Stop movement">■</button>
+            <button type="button" data-move="right" disabled aria-label="Drive right">→</button>
+          </div>
+          <button type="button" data-move="reverse" disabled aria-label="Drive reverse">↓</button>
         </div>
       </div>
 
-      <button class="estop" type="button" disabled>EMERGENCY STOP</button>
+      <div class="estop-row">
+        <button class="estop" type="button" id="estop">EMERGENCY STOP</button>
+        <button type="button" id="release">Release E-stop</button>
+        <button type="button" id="recover">Recover fault</button>
+      </div>
       <p class="hint" id="footnote">
-        Controls are disabled until firmware validation, authentication and
-        hardware safety checks are complete.
+        Movement stops on pointer release, pointer cancellation, tab hide,
+        heartbeat loss or command expiry. E-stop release leaves the rover
+        disarmed until an explicit arm and a fresh command.
       </p>
+    </section>
+
+    <section class="panel" aria-labelledby="scenario-title">
+      <h2 id="scenario-title">Fault injection</h2>
+      <div class="scenarios" role="group" aria-label="Simulation scenarios">
+        <select id="scenario" aria-label="Scenario">
+          <option value="normal">Normal / reset</option>
+          <option value="wet">Wet soil</option>
+          <option value="dry">Dry soil</option>
+          <option value="obstacle">Obstacle</option>
+          <option value="ultrasonic_failure">Ultrasonic failure</option>
+          <option value="moisture_failure">Moisture disconnect</option>
+          <option value="npk_failure">NPK failure</option>
+          <option value="stale">Stale cached reading</option>
+          <option value="low_battery">Low battery</option>
+          <option value="motor_failure">Motor command failure</option>
+          <option value="pump_failure">Pump command failure</option>
+          <option value="probe_jam">Probe jam</option>
+          <option value="reconnect">Network reconnect</option>
+        </select>
+        <button type="button" id="apply-scenario">Apply scenario</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="history-title">
+      <h2 id="history-title">Sampling history</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th scope="col">Time</th><th scope="col">State</th><th scope="col">Moisture</th><th scope="col">Samples</th><th scope="col">Pump</th><th scope="col">Fault</th></tr>
+          </thead>
+          <tbody id="history"><tr><td colspan="6">No events yet</td></tr></tbody>
+        </table>
+      </div>
     </section>
   </main>
 
