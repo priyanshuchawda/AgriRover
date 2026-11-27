@@ -39,3 +39,27 @@ are fixtures, not calibration data.
 3. Fit or verify the conversion, then commit the result here.
 4. Update `Config` loading code in the same commit.
 5. Re-run `pio test -e native -f test_native`.
+
+## Staged device values
+
+The embedded firmware exposes `GET` and `POST /api/calibration` behind an
+authorized setup session. It accepts only the bounded, validated fields listed
+below and stores them in a CRC-checked LittleFS record:
+
+| Field | Unit |
+| --- | --- |
+| `moistureTargetPct` | % |
+| `moistureHysteresisPct` | % |
+| `irrigationNominalMs` | ms |
+| `irrigationMaxMs` | ms |
+| `irrigationCooldownMs` | ms |
+| `obstacleStopCm` | cm |
+| `lowBatteryV` | V |
+| `sensorTimeoutMs` | ms |
+
+These values are **staged only**. The API response reports
+`"applied": false`, and no code path copies them into the active `Config` or
+enables actuators. Removing an invalid value or failing a check leaves the
+previous staged record intact. Hardware-specific values such as Modbus
+registers, divider ratios, pulse widths and pin numbers have no remote setter
+and remain unconfigured.
