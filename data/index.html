@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>AgriRover — Control Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark" aria-hidden="true">AR</span>
+      <div>
+        <h1>AgriRover</h1>
+        <p>Precision agriculture control system</p>
+      </div>
+    </div>
+    <span class="status" id="status" role="status" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span> Checking connection
+    </span>
+  </header>
+
+  <main>
+    <section class="notice" role="note">
+      <strong>Design preview only.</strong>
+      This page is served from repository assets and is not connected to a
+      rover. All readings are simulated and every control is disabled until
+      the device API and authentication are implemented.
+    </section>
+
+    <section class="metrics" aria-label="Simulated telemetry">
+      <article class="card">
+        <h2>Soil moisture</h2>
+        <p class="value">24<span>%</span></p>
+        <p class="hint warn">Below target · simulated</p>
+      </article>
+      <article class="card">
+        <h2>Soil temperature</h2>
+        <p class="value">27.4<span>°C</span></p>
+        <p class="hint">Sample reading · simulated</p>
+      </article>
+      <article class="card">
+        <h2>Battery</h2>
+        <p class="value">7.8<span>V</span></p>
+        <p class="hint">Illustrative only · unverified</p>
+      </article>
+      <article class="card">
+        <h2>Obstacle distance</h2>
+        <p class="value">86<span>cm</span></p>
+        <p class="hint ok">Path clear · simulated</p>
+      </article>
+    </section>
+
+    <section class="panel" aria-labelledby="nutrients-title">
+      <h2 id="nutrients-title">Soil nutrients</h2>
+      <div class="nutrients">
+        <div><span class="n-label">N</span><strong>42</strong><small>mg/kg · simulated</small></div>
+        <div><span class="n-label">P</span><strong>28</strong><small>mg/kg · simulated</small></div>
+        <div><span class="n-label">K</span><strong>65</strong><small>mg/kg · simulated</small></div>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="control-title">
+      <h2 id="control-title">Control</h2>
+      <div class="tabs" role="tablist" aria-label="Operating mode">
+        <button type="button" role="tab" aria-selected="false" disabled>Manual</button>
+        <button type="button" role="tab" aria-selected="false" disabled>Autonomous</button>
+        <button type="button" role="tab" aria-selected="true" disabled>Monitor</button>
+      </div>
+
+      <div class="control-grid">
+        <div class="drive-pad" aria-label="Movement controls">
+          <button type="button" disabled aria-label="Forward">↑</button>
+          <div>
+            <button type="button" disabled aria-label="Left">←</button>
+            <button type="button" disabled aria-label="Stop">■</button>
+            <button type="button" disabled aria-label="Right">→</button>
+          </div>
+          <button type="button" disabled aria-label="Reverse">↓</button>
+        </div>
+        <div class="actions">
+          <p>Simulated movement: <strong>Stopped</strong></p>
+          <p>Water pump: <strong>OFF</strong></p>
+          <p>Probe: <strong>Stowed</strong></p>
+          <p class="hint">No command path is active in this milestone.</p>
+        </div>
+      </div>
+
+      <button class="estop" type="button" disabled>EMERGENCY STOP</button>
+      <p class="hint" id="footnote">
+        Controls are disabled until firmware validation, authentication and
+        hardware safety checks are complete.
+      </p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
