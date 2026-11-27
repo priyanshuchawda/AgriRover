@@ -15,7 +15,7 @@ are fixtures, not calibration data.
 | `irrigationCooldownMs` | ms | soil drainage test | — | — | — |
 | `obstacleStopCm` | cm | chassis turning radius + brake test | — | — | — |
 | `distancePlausibleMaxCm` | cm | ultrasonic datasheet | — | — | — |
-| `lowBatteryV` | V | battery arrangement +放电 curve | — | — | — |
+| `lowBatteryV` | V | battery arrangement + discharge curve | — | — | — |
 | `sensorTimeoutMs` | ms | sensor response time | — | — | — |
 | `watchdogTimeoutMs` | ms | loop timing measurement | — | — | — |
 | `maxMotorPwm` | 0–255 | motor/driver test | — | — | — |
