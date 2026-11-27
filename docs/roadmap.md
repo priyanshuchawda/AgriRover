@@ -20,8 +20,12 @@ Status: ✅ complete · ◐ partial · ☐ not started · ⛔ blocked on hardwar
 ## M2 — Hardware drivers ◐ / ⛔
 
 - [x] Compile-only firmware skeleton with null adapters.
-- [ ] Real motor driver, servo, OLED, ultrasonic, RS485, pump and buzzer.
-- [ ] Pin map, electrical protection and calibration thresholds.
+- [x] Portable driver logic: L298N mapping, non-blocking ultrasonic acquisition,
+      servo pulse bounds, binary actuators, battery/moisture conversions, OLED
+      layout and a commissioning gate.
+- [x] Bounded Modbus RTU helpers with no hardcoded register map or slave ID.
+- [ ] Physical motor driver, servo, OLED, ultrasonic, RS485, pump and buzzer.
+- [ ] Pin map, electrical protection and applied calibration thresholds.
 - Blocked by `docs/hardware_requirements.md` unknowns.
 
 ## M3 — Autonomous operation ✅ (simulated)
@@ -32,35 +36,42 @@ Status: ✅ complete · ◐ partial · ☐ not started · ⛔ blocked on hardwar
 - [x] Mission duration, sample count and irrigation budget.
 - [x] Full fault-injection scenario matrix in deterministic simulation.
 
-## M4 — Web dashboard ◐
+## M4 — Web dashboard ✅ (host and embedded transport compiled)
 
 - [x] Functional offline dashboard with hold-to-drive, speed, arm/disarm,
       monitor/autonomous modes, E-stop, live validity, progress, diagnostics,
-      connection status and sample history.
+      connection status, history chart, CSV control and staged setup panel.
 - [x] Local loopback Python bridge with simulated fault injection.
-- [x] Playwright mobile, keyboard and contrast checks.
-- [ ] HTTP/WebSocket server on the ESP8266 device.
+- [x] Embedded ESP8266 HTTP server with LittleFS assets, provisioning, time
+      sync, calibration staging and CSV export.
+- [x] Playwright mobile, keyboard, contrast, transport and safety checks.
+- [ ] WebSocket transport; current design uses bounded HTTP polling.
 
-## M5 — Data intelligence ◐
+## M5 — Data intelligence ✅ (simulated/staging only)
 
 - [x] Adaptive bounded irrigation and informational NPK telemetry.
-- [x] Bounded in-memory sample history for the local dashboard.
-- [ ] LittleFS persistence, CSV export and configurable crop targets.
+- [x] Bounded sample history for the local dashboard and firmware state.
+- [x] CRC-checked LittleFS sample records with rotation, write budget and CSV.
+- [x] Validated, staged crop/irrigation targets; no remote actuator commissioning.
 
 ## M6 — Security and efficiency ◐
 
 - [x] Command validation, default-off outputs and no committed secrets.
 - [x] Local sessions, CSRF, rate limits and bounded bodies in the host bridge.
-- [ ] Device-side authenticated control, secure provisioning and audit log.
-- [ ] Flash-write budgeting and runtime heap measurement on hardware.
+- [x] Device setup-key session, `HttpOnly` cookie, server-side CSRF injection,
+      same-origin checks and Wi-Fi provisioning.
+- [ ] Persistent audit log.
+- [ ] Runtime heap measurement on hardware.
 
 ## M7 — Testing and CI ✅ (host-side)
 
-- [x] 41 native Unity tests, including deterministic randomized invariants.
+- [x] 58 native Unity tests, including deterministic randomized invariants.
 - [x] ASan/UBSan environment for Ubuntu/Fedora/WSL/CI.
-- [x] Python API integration tests and Playwright browser tests.
-- [x] Coverage measured with gcovr; CI runs Ubuntu and Fedora host smoke jobs.
-- [x] Firmware size comparison and separate runtime heap documentation.
+- [x] Python API integration tests and 11 Playwright browser tests.
+- [x] Coverage measured with gcovr across six portable modules; CI runs Ubuntu
+      and Fedora host smoke jobs.
+- [x] Firmware and LittleFS image builds, size comparison and separate runtime
+      heap documentation.
 
 ## M8 — Physical validation ☐ / ⛔
 
@@ -70,7 +81,8 @@ Status: ✅ complete · ◐ partial · ☐ not started · ⛔ blocked on hardwar
 
 ## Recommended next milestone
 
-Keep M3–M7 on mocks and CI. Enable M2 drivers only after the owner supplies the
+Keep M3–M7 on mocks, native tests and compiled firmware; do not flash the
+produced images. Enable M2 physical drivers only after the owner supplies the
 NPK datasheet/register map, motor/pump/servo ratings, battery arrangement,
 OLED details, ultrasonic model and board photo. Never flash or energize without
 explicit authorization.

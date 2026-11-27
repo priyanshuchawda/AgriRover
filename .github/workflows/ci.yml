@@ -83,8 +83,14 @@ jobs:
       - name: Coverage report
         run: |
           mkdir -p artifacts
-          python -m gcovr --root . --filter 'lib/agrirover_core/' \
-            --filter 'lib/agrirover_api/' --exclude 'test/' \
+          python -m gcovr --root . \
+            --filter 'lib/agrirover_core/' \
+            --filter 'lib/agrirover_api/' \
+            --filter 'lib/agrirover_device/' \
+            --filter 'lib/agrirover_drivers/' \
+            --filter 'lib/agrirover_protocol/' \
+            --filter 'lib/agrirover_storage/' \
+            --exclude 'test/' \
             --print-summary --txt --xml artifacts/coverage.xml \
             --html-details artifacts/coverage.html
       - uses: actions/upload-artifact@v4
@@ -102,16 +108,23 @@ jobs:
           python-version: '3.11'
       - name: Install pinned host tools
         run: python -m pip install -r requirements-test.txt
-      - name: Compile nodemcuv2
+      - name: Compile nodemcuv2 and dashboard filesystem
         run: |
           set -o pipefail
           pio run -e nodemcuv2 | tee firmware-build.log
+          pio run -e nodemcuv2 -t buildfs | tee filesystem-build.log
       - name: Record firmware size
         run: |
           {
             echo '### Firmware size'
             grep -E 'RAM:|Flash:' firmware-build.log || true
           } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esp8266-artifacts
+          path: |
+            .pio/build/nodemcuv2/firmware.bin
+            .pio/build/nodemcuv2/littlefs.bin
 
   static-analysis:
     name: Cppcheck
@@ -121,7 +134,7 @@ jobs:
       - name: Install cppcheck
         run: sudo apt-get update && sudo apt-get install -y cppcheck
       - name: Analyse portable code
-        run: cppcheck --enable=warning,style --std=c++17 lib src simulation test
+        run: cppcheck --enable=warning,style --std=c++17 --error-exitcode=1 lib src simulation test
 
   fedora-host-smoke:
     name: Fedora host smoke
@@ -146,3 +159,4 @@ jobs:
           bash scripts/test_native.sh
           bash scripts/run_simulation.sh
           bash scripts/build_firmware.sh
+          bash scripts/static_analysis.sh

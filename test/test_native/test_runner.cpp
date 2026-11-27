@@ -48,6 +48,31 @@ void test_api_command_parser_is_strict(void);
 void test_api_requires_session_and_csrf_for_commands(void);
 void test_api_rejects_unknown_paths_and_rate_limits(void);
 
+// Device-side policy
+void test_device_auth_generates_and_verifies_setup_key(void);
+void test_device_command_preparation_injects_id_and_csrf(void);
+void test_device_forms_are_bounded_and_decoded(void);
+void test_device_telemetry_augmentation_distinguishes_clocks(void);
+
+// Hardware-independent driver logic (not wired to physical pins)
+void test_l298n_logic_maps_movements_and_refuses_unconfigured(void);
+void test_ultrasonic_acquisition_is_nonblocking_and_validates(void);
+void test_servo_pulse_bounds_and_unknown_position(void);
+void test_battery_and_moisture_conversions_reject_bad_calibration(void);
+void test_oled_layout_is_bounded_and_safe(void);
+
+// Bounded persistent storage
+void test_storage_csv_has_bounded_complete_records(void);
+void test_storage_recovers_corrupt_and_partial_records(void);
+void test_storage_rotation_and_write_budget(void);
+
+// Modbus RTU protocol
+void test_modbus_crc_matches_known_vector(void);
+void test_modbus_read_request_builder_is_bounded_and_strict(void);
+void test_modbus_read_response_rejects_malformed_frames(void);
+void test_modbus_exception_and_crc_failures_are_detected(void);
+void test_modbus_accumulator_recovers_from_garbage_and_oversize(void);
+
 // Deterministic randomized invariants
 void test_randomized_commands_preserve_safety_invariants(void);
 
@@ -100,6 +125,27 @@ int main(void) {
   RUN_TEST(test_api_command_parser_is_strict);
   RUN_TEST(test_api_requires_session_and_csrf_for_commands);
   RUN_TEST(test_api_rejects_unknown_paths_and_rate_limits);
+
+  RUN_TEST(test_device_auth_generates_and_verifies_setup_key);
+  RUN_TEST(test_device_command_preparation_injects_id_and_csrf);
+  RUN_TEST(test_device_forms_are_bounded_and_decoded);
+  RUN_TEST(test_device_telemetry_augmentation_distinguishes_clocks);
+
+  RUN_TEST(test_l298n_logic_maps_movements_and_refuses_unconfigured);
+  RUN_TEST(test_ultrasonic_acquisition_is_nonblocking_and_validates);
+  RUN_TEST(test_servo_pulse_bounds_and_unknown_position);
+  RUN_TEST(test_battery_and_moisture_conversions_reject_bad_calibration);
+  RUN_TEST(test_oled_layout_is_bounded_and_safe);
+
+  RUN_TEST(test_storage_csv_has_bounded_complete_records);
+  RUN_TEST(test_storage_recovers_corrupt_and_partial_records);
+  RUN_TEST(test_storage_rotation_and_write_budget);
+
+  RUN_TEST(test_modbus_crc_matches_known_vector);
+  RUN_TEST(test_modbus_read_request_builder_is_bounded_and_strict);
+  RUN_TEST(test_modbus_read_response_rejects_malformed_frames);
+  RUN_TEST(test_modbus_exception_and_crc_failures_are_detected);
+  RUN_TEST(test_modbus_accumulator_recovers_from_garbage_and_oversize);
 
   RUN_TEST(test_randomized_commands_preserve_safety_invariants);
 

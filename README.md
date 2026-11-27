@@ -13,14 +13,16 @@ simulation dashboard. Production hardware remains **uncommissioned**.
 
 | Area | Status | Evidence |
 | --- | --- | --- |
-| Portable core, safety and command validation | Implemented | 41/41 native Unity tests pass |
+| Portable core, safety, API, device policy, storage, Modbus and driver logic | Implemented and tested | 58/58 native Unity tests pass |
 | Autonomous controller | Implemented and simulated | Deterministic scenario matrix; bounded mission/sample/irrigation budgets |
 | Sensor/actuator faults | Simulated | Normal, wet, dry, obstacle, disconnect, NPK failure, timeout, stale, low battery, jam, motor/pump failure, network loss, E-stop, rollover and mission timeout |
-| Local API and session rules | Implemented in the host bridge | 4 Python API tests pass; sessions, CSRF, rate limits and bounded bodies |
-| Offline dashboard | Functional, local-only | 5 Playwright tests pass; hold-to-drive, keyboard, mobile layout and contrast checks |
-| Sanitizers | Passed on Ubuntu | 41/41 ASan+UBSan tests pass in Ubuntu 26.04 WSL; CI runs the same job |
-| Coverage | Measured | 78.8% lines, 92.3% functions, 61.6% branches on Ubuntu/GCC (`gcovr`, portable core + API) |
-| ESP8266 firmware skeleton | Compiled, not flashed | RAM 28,536/81,920 B (34.8%), flash 269,979/1,044,864 B (25.8%) |
+| Local API and session rules | Implemented in host bridge and firmware | 4 Python API tests pass; sessions, CSRF, rate limits and bounded bodies |
+| Embedded HTTP transport | Implemented and compiled, not flashed | ESP8266WebServer routes, provisioning AP, `HttpOnly` sessions, LittleFS dashboard, history CSV and staged calibration |
+| Offline dashboard | Functional on both transports | 11 Playwright tests pass; transport badges, session key, uncommissioned lock, history chart, CSV, hold-to-drive, keyboard, mobile layout and contrast |
+| Sanitizers | Passed on Ubuntu | 58/58 ASan+UBSan tests pass in Ubuntu WSL; CI runs the same job |
+| Coverage | Measured | 83.8% lines, 93.4% functions, 64.6% branches on Ubuntu/GCC (`gcovr`, six portable modules) |
+| Static analysis | Clean | `cppcheck --enable=warning,style --error-exitcode=1` over `lib src simulation test` |
+| ESP8266 firmware and filesystem | Compiled and built, not flashed | RAM 37,940/81,920 B (46.3%), flash 358,443/1,044,864 B (34.3%), `littlefs.bin` 1,024,000 B |
 | Runtime heap and peak stack | Not measured | Requires commissioned hardware |
 | Physical actuator drivers | Disabled | Pin, register and electrical data unverified |
 | Physical validation | Not started | No board connected or energized |
@@ -64,15 +66,20 @@ pio run -e native_bridge
 python -m pytest tests/api -v
 python -m pytest tests/browser -v
 pio run -e nodemcuv2                       # compile only, never upload
-cppcheck --enable=warning,style --std=c++17 lib src simulation test
+pio run -e nodemcuv2 -t buildfs            # dashboard filesystem image
+cppcheck --enable=warning,style --std=c++17 --error-exitcode=1 lib src simulation test
 ```
 
 ## Repository layout
 
 ```text
-src/                     Arduino entry point + safe no-op adapters
+src/                     Arduino entry point, embedded HTTP transport, safe no-op adapters
 lib/agrirover_core/      Portable FSM, autonomous controller, safety, config
 lib/agrirover_api/       Bounded parser, JSON, sessions, CSRF, rate limits
+lib/agrirover_device/    Auth, provisioning, command preparation, telemetry policy
+lib/agrirover_drivers/   Hardware-independent driver mapping and validation logic
+lib/agrirover_protocol/  Bounded Modbus RTU CRC, framing and parsing
+lib/agrirover_storage/   Bounded CRC-checked sample persistence and CSV
 lib/agrirover_mock/      Deterministic hardware doubles
 data/                    Offline dashboard assets
 scripts/                 Cross-platform build, test and dashboard helpers
@@ -92,10 +99,11 @@ pio run -e native_bridge
 python scripts/serve_dashboard.py --port 8000
 ```
 
-Open `http://127.0.0.1:8000/`. It is always marked `SIMULATION ONLY`, binds to
-loopback, and uses the real portable core through a native bridge. It is not a
-production ESP8266 server and has no TLS or Internet exposure. See
-[docs/local_dashboard.md](docs/local_dashboard.md).
+Open `http://127.0.0.1:8000/`. The loopback server always reports
+`SIMULATION ONLY`, binds to loopback and uses the real portable core through a
+native bridge. The same `data/` assets also run on the ESP8266 firmware, where
+they detect `DEVICE · UNCOMMISSIONED` or `DEVICE · COMMISSIONED`. Neither path
+has TLS or Internet exposure. See [docs/local_dashboard.md](docs/local_dashboard.md).
 
 ## Safety model
 
