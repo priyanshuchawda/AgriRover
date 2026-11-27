@@ -1,0 +1,11 @@
+{
+  "name": "agrirover_protocol",
+  "version": "0.1.0",
+  "description": "Portable, hardware-independent Modbus RTU framing, CRC and read-response parsing for AgriRover.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  }
+}

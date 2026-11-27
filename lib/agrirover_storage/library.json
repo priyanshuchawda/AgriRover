@@ -1,0 +1,7 @@
+{
+  "name": "agrirover_storage",
+  "version": "0.1.0",
+  "description": "Portable bounded persistent soil-sample history for AgriRover.",
+  "frameworks": "*",
+  "platforms": "*"
+}
