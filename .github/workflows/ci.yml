@@ -9,32 +9,109 @@ permissions:
 
 jobs:
   native-tests:
-    name: Native tests and simulation
+    name: Native tests and simulation (Ubuntu)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install PlatformIO
-        run: python -m pip install --upgrade platformio
+      - name: Install pinned host tools
+        run: python -m pip install -r requirements-test.txt
       - name: Unity tests
         run: pio test -e native -f test_native
-      - name: Simulation scenario
+      - name: Simulation scenario matrix
         run: pio run -e native_sim -t exec
 
-  firmware-build:
-    name: ESP8266 compile (no upload)
+  sanitizers:
+    name: ASan and UBSan (Ubuntu)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install PlatformIO
-        run: python -m pip install --upgrade platformio
+      - name: Install pinned host tools
+        run: python -m pip install -r requirements-test.txt
+      - name: Sanitized Unity tests
+        run: pio test -e native_asan -f test_native
+
+  bridge-api:
+    name: Native bridge and Python API tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned host tools
+        run: python -m pip install -r requirements-test.txt
+      - name: Build native bridge
+        run: pio run -e native_bridge
+      - name: API integration tests
+        run: python -m pytest tests/api -v
+
+  browser:
+    name: Offline dashboard browser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned host tools
+        run: python -m pip install -r requirements-test.txt
+      - name: Install Chromium dependencies
+        run: python -m playwright install --with-deps chromium
+      - name: Build native bridge
+        run: pio run -e native_bridge
+      - name: Playwright tests
+        run: python -m pytest tests/browser -v
+
+  coverage:
+    name: Portable core coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned host tools
+        run: python -m pip install -r requirements-test.txt
+      - name: Coverage tests
+        run: pio test -e native_coverage -f test_native
+      - name: Coverage report
+        run: |
+          mkdir -p artifacts
+          python -m gcovr --root . --filter 'lib/agrirover_core/' \
+            --filter 'lib/agrirover_api/' --exclude 'test/' \
+            --print-summary --txt --xml artifacts/coverage.xml \
+            --html-details artifacts/coverage.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: artifacts/
+
+  firmware-build:
+    name: ESP8266 compile and size (no upload)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install pinned host tools
+        run: python -m pip install -r requirements-test.txt
       - name: Compile nodemcuv2
-        run: pio run -e nodemcuv2
+        run: |
+          set -o pipefail
+          pio run -e nodemcuv2 | tee firmware-build.log
+      - name: Record firmware size
+        run: |
+          {
+            echo '### Firmware size'
+            grep -E 'RAM:|Flash:' firmware-build.log || true
+          } >> "$GITHUB_STEP_SUMMARY"
 
   static-analysis:
     name: Cppcheck
@@ -45,3 +122,27 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y cppcheck
       - name: Analyse portable code
         run: cppcheck --enable=warning,style --std=c++17 lib src simulation test
+
+  fedora-host-smoke:
+    name: Fedora host smoke
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:41
+    steps:
+      - name: Install bootstrap tools
+        run: dnf install -y git
+      - uses: actions/checkout@v4
+      - name: Install host tools
+        run: dnf install -y python3 python3-devel python3-pip gcc-c++ make cppcheck bash
+      - name: Create virtualenv
+        run: |
+          python3 -m venv .venv
+          . .venv/bin/activate
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-test.txt
+      - name: Native and simulation smoke
+        run: |
+          . .venv/bin/activate
+          bash scripts/test_native.sh
+          bash scripts/run_simulation.sh
+          bash scripts/build_firmware.sh

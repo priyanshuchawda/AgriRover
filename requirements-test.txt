@@ -1,0 +1,4 @@
+gcovr==8.8
+platformio==6.1.19
+playwright==1.57.0
+pytest==9.0.1
