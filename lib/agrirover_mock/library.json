@@ -1,0 +1,7 @@
+{
+  "name": "agrirover_mock",
+  "version": "0.1.0",
+  "description": "Deterministic mock hardware for native AgriRover tests and simulation.",
+  "frameworks": "*",
+  "platforms": "*"
+}
