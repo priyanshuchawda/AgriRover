@@ -58,14 +58,16 @@ bool uint32Arg(const String& value, uint32_t& out) {
 EmbeddedServer::EmbeddedServer(Rover& rover, ApiGateway& gateway,
                                DeviceAuth& auth, DeviceCalibration& calibration,
                                EspPersistence& persistence, EspNetwork& network,
-                               IHistorySource* history)
+                               IHistorySource* history,
+                               uint32_t& commandSequence)
     : rover_(rover),
       gateway_(gateway),
       auth_(auth),
       calibration_(calibration),
       persistence_(persistence),
       network_(network),
-      history_(history) {}
+      history_(history),
+      commandSequence_(commandSequence) {}
 
 bool EmbeddedServer::begin() {
   server_.on("/", HTTP_GET, [this]() { handleRoot(); });
@@ -312,12 +314,7 @@ void EmbeddedServer::handleCommand() {
   }
 
   char prepared[sizeof(body) + 64u];
-  if (commandId_ == 0xFFFFFFFFu) {
-    commandId_ = 1u;
-  } else {
-    ++commandId_;
-  }
-  const uint32_t id = commandId_;
+  const uint32_t id = nextEspCommandId(commandSequence_);
   if (!prepareCommandBody(body, bodyLength, prepared, sizeof(prepared), id,
                           token)) {
     sendError(400, "bad_request");

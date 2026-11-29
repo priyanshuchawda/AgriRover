@@ -9,6 +9,7 @@
 #include "agrirover/rover.h"
 #include "esp_network.h"
 #include "esp_persistence.h"
+#include "command_sequence.h"
 
 // Embedded HTTP transport. It adapts the portable ApiGateway to
 // ESP8266WebServer and serves the dashboard from LittleFS. It never exposes
@@ -20,7 +21,8 @@ class EmbeddedServer {
                  agrirover::DeviceAuth& auth,
                  agrirover::DeviceCalibration& calibration,
                  EspPersistence& persistence, EspNetwork& network,
-                 agrirover::IHistorySource* history);
+                 agrirover::IHistorySource* history,
+                 uint32_t& commandSequence);
 
   bool begin();
   void handleClient();
@@ -55,5 +57,5 @@ class EmbeddedServer {
   EspNetwork& network_;
   agrirover::IHistorySource* history_;
   ESP8266WebServer server_{80};
-  uint32_t commandId_ = 0;
+  uint32_t& commandSequence_;
 };
