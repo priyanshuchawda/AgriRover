@@ -116,15 +116,19 @@ disarmed until a fresh heartbeat, explicit arm and fresh command. See
 
 ## Hardware honesty
 
-The owner's ESP8266 NodeMCU is the only target. Unknown register maps, pin
-assignments, electrical ratings and calibration constants are deliberately left
-blank in `docs/hardware_requirements.md` and
-`hardware/pin_map.template.h`. Do not wire actuators from those templates.
+The owner's ESP8266 NodeMCU is the only target. Owner-selected L298N direction
+pins and proposed ultrasonic D0/D7 pins are recorded in
+`hardware/motor_map.proposed.h`. Firmware still leaves physical adapters
+disabled; the HC-SR04 identification, ECHO divider, electrical ratings and
+calibration values remain unverified. Do not energize actuators or connect
+ECHO from the proposed map alone.
 
 ## Documentation
 
 - [Host setup: Ubuntu, Fedora, Windows](docs/host_setup.md)
 - [Local dashboard](docs/local_dashboard.md)
+- [Blynk Cloud control transport](docs/blynk_control.md)
+- [Whole-project pin-map review](hardware/pin_map_review.md)
 - [Architecture](docs/architecture.md)
 - [Safety rules](docs/safety.md)
 - [Memory and runtime heap](docs/memory_budget.md)
